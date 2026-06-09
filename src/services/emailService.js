@@ -17,7 +17,7 @@ export const sendRegisterOtpEmail = async (email, otp) => {
   return resend.emails.send({
     from: getSender(),
     to: email,
-    subject: 'Código de verificação DuckLingo',
+    subject: 'Código de verificação Duckcode',
     html: `
       <div style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.5;">
         <h1 style="margin: 0 0 16px;">Verifica o teu email</h1>
