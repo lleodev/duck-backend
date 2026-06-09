@@ -7,6 +7,7 @@ import Achievement from './Achievement.js';
 import UserAchievement from './UserAchievement.js';
 import DailyMission from './DailyMission.js';
 import UserDailyMission from './UserDailyMission.js';
+import EmailOtp from './EmailOtp.js';
 
 // Associations
 Unit.hasMany(Lesson, { foreignKey: 'unitId', as: 'lessons', onDelete: 'CASCADE' });
@@ -40,4 +41,5 @@ export {
   UserAchievement,
   DailyMission,
   UserDailyMission,
+  EmailOtp,
 };
