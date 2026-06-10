@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { Op } from 'sequelize';
 import { User, Achievement, UserAchievement, DailyMission, UserDailyMission, Lesson, UserLessonProgress, EmailOtp } from '../models/index.js';
 import { sendRegisterOtpEmail } from '../services/emailService.js';
+import { verifyFirebaseIdToken } from '../services/firebaseAuthService.js';
 
 const OTP_EXPIRATION_MINUTES = 10;
 const MAX_OTP_ATTEMPTS = 5;
@@ -273,5 +274,98 @@ export const updateProfile = async (req, res) => {
   } catch (error) {
     console.error('Erro ao atualizar perfil:', error);
     return res.status(500).json({ error: 'Erro ao atualizar dados do perfil.' });
+  }
+};
+
+export const googleLogin = async (req, res) => {
+  try {
+    const { idToken } = req.body;
+
+    if (!idToken) {
+      return res.status(400).json({ error: 'Token de ID é obrigatório.' });
+    }
+
+    let decoded;
+    try {
+      decoded = await verifyFirebaseIdToken(idToken);
+    } catch (err) {
+      console.error('Erro ao verificar token Firebase:', err);
+      return res.status(401).json({ error: 'Token inválido ou expirado.' });
+    }
+
+    const { email, name, picture } = decoded;
+    if (!email) {
+      return res.status(400).json({ error: 'O token de ID não contém um email válido.' });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Check if user already exists
+    let user = await User.findOne({ where: { email: normalizedEmail } });
+    let isNewUser = false;
+
+    if (!user) {
+      isNewUser = true;
+      // Generate a secure random password since password field is required in database
+      const randomPassword = crypto.randomBytes(32).toString('hex');
+      const hashedPassword = await bcrypt.hash(randomPassword, 10);
+
+      user = await User.create({
+        email: normalizedEmail,
+        password: hashedPassword,
+        name: name || normalizedEmail.split('@')[0],
+        avatar: picture || (name ? name.charAt(0).toUpperCase() : 'U'),
+        streak: 1, // Start with a 1-day streak
+        coins: 100, // Initial coins bonus
+        xpTotal: 0,
+        xpToday: 0,
+        accuracy: 100,
+        level: 1,
+      });
+
+      // Initialize user achievements
+      const achievements = await Achievement.findAll();
+      const userAchievements = achievements.map((ach) => ({
+        userId: user.id,
+        achievementId: ach.id,
+        progress: 0,
+        unlocked: false,
+      }));
+      await UserAchievement.bulkCreate(userAchievements);
+
+      // Initialize user daily missions
+      const missions = await DailyMission.findAll();
+      const userMissions = missions.map((mission) => ({
+        userId: user.id,
+        dailyMissionId: mission.id,
+        progress: 0,
+      }));
+      await UserDailyMission.bulkCreate(userMissions);
+
+      // Initialize first lesson as available
+      const firstLesson = await Lesson.findOne({ order: [['order', 'ASC']] });
+      if (firstLesson) {
+        await UserLessonProgress.create({
+          userId: user.id,
+          lessonId: firstLesson.id,
+          status: 'available',
+        });
+      }
+    }
+
+    const token = generateToken(user.id);
+
+    // Remove password from response
+    const userJson = user.toJSON();
+    delete userJson.password;
+
+    return res.status(isNewUser ? 201 : 200).json({
+      token,
+      user: userJson,
+      isNewUser,
+    });
+  } catch (error) {
+    console.error('Erro no login com Google:', error);
+    return res.status(500).json({ error: 'Erro ao iniciar sessão com Google no servidor.' });
   }
 };
